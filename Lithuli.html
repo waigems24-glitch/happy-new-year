@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Happy New Year Lithu</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#14030a;font-family:Georgia,"Noto Serif Sinhala",serif;color:#ffe9b0}
+body{background:radial-gradient(circle at 50% 42%,#4a0b1f 0%,#1d0410 50%,#0a0207 100%)}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:manipulation}
+.cover{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;z-index:3;transition:opacity 1s,visibility 1s;text-align:center;padding:20px}
+.cover.hide{opacity:0;visibility:hidden}
+.heartbtn{position:relative;width:200px;height:190px;border:0;background:none;cursor:pointer;animation:beat 1.2s ease-in-out infinite;filter:drop-shadow(0 0 22px #ff2d55)}
+.heartbtn svg{width:100%;height:100%;fill:#e3132f}
+.heartbtn span{position:absolute;left:0;right:0;top:36%;font:italic bold 30px Georgia,serif;color:#fff;text-shadow:0 2px 8px #60000f}
+@keyframes beat{0%,40%,100%{transform:scale(1)}20%{transform:scale(1.16)}30%{transform:scale(1.04)}}
+.msg{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));text-align:center;padding:0 18px;z-index:2;pointer-events:none}
+#typed{font-size:clamp(14px,3.8vw,19px);line-height:1.7;min-height:3.4em;text-shadow:0 0 12px #000}
+#count{visibility:hidden;font-size:13px;opacity:.75;margin-top:4px}
+#again{pointer-events:auto;margin-top:8px;font:inherit;font-size:14px;color:#ffe9b0;background:#ffffff14;border:1px solid #ffd36a88;border-radius:30px;padding:7px 20px;cursor:pointer;opacity:0;visibility:hidden;transition:.8s}
+#again.show{opacity:1;visibility:visible}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="cover" id="cover">
+  <button class="heartbtn" id="open" aria-label="Open">
+    <svg viewBox="0 0 32 30"><path d="M16 29C6 21 1 15.500 1 9.500 1 4.500 4.800 1 9 1c3 0 5.500 1.600 7 4 1.500-2.400 4-4 7-4 4.200 0 8 3.500 8 8.500C31 15.500 26 21 16 29z"/></svg>
+    <span>Touch me</span>
+  </button>
+</div>
+<div class="msg">
+  <div id="typed"></div>
+  <button id="again">ආයෙත් බලන්න ↻</button>
+  <div id="count"></div>
+</div>
+<script>
+/* ===== මෙතන වෙනස් කරන්න ===== */
+const NAME = "Lithu";
+const MESSAGE = "මගේ ආදරණිය Lithu, 2027 වසරේත් සැම සිහිනයක්ම සැම බලාපොරොත්තුවක්ම  සැම අරමුනක්ම Lithu හිතනවාටත් වඩා සර්වප්‍රාකාරයෙන් සාර්තක වෙන්න කියල මම මගේ මුලු හදවතින්ම ප්‍රාර්තනා කරනවා! ❤";
+/* ============================ */
+
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,S,CX,CY,flies=[],stars=[],sparks=[],t0=null,msgTimer=null,textLayer;
+
+function sprite(c1,c2){
+  const c=document.createElement('canvas');c.width=c.height=64;
+  const g=c.getContext('2d');g.translate(32,32);
+  const gr=g.createRadialGradient(0,0,2,0,0,30);gr.addColorStop(0,c1);gr.addColorStop(1,c2);
+  g.fillStyle=gr;
+  for(const s of[-1,1]){
+    g.save();g.scale(s,1);
+    g.beginPath();g.moveTo(1,-3);g.bezierCurveTo(8,-30,34,-28,29,-9);g.bezierCurveTo(27,0,12,2,1,1);g.fill();
+    g.beginPath();g.moveTo(1,1);g.bezierCurveTo(22,0,28,17,16,24);g.bezierCurveTo(7,28,3,12,1,5);g.fill();
+    g.restore();
+  }
+  g.fillStyle='#3a0a0a';g.beginPath();g.ellipse(0,0,1.8,13,0,0,7);g.fill();
+  return c;
+}
+const reds=[sprite('#ff5a66','#d3001f'),sprite('#ff3348','#a80018'),sprite('#e8192f','#75000f'),sprite('#ff7b82','#e3132f')];
+const golds=[sprite('#fffbe0','#ffc21f'),sprite('#fff3b0','#f0a500'),sprite('#ffffff','#ffd54a')];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.random()*a.length|0];
+
+const outline=[];
+for(let i=0;i<200;i++){const t=i/200*Math.PI*2;
+  outline.push([16*Math.sin(t)**3,13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)]);}
+function inHeart(x,y){
+  let inside=false;
+  for(let i=0,j=outline.length-1;i<outline.length;j=i++){
+    const[a,b]=outline[i],[c,d]=outline[j];
+    if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;
+  }
+  return inside;
+}
+
+function fly(tx,ty,size,img,delay,gold){
+  const a=rnd(0,Math.PI*2),r=Math.max(W,H)*rnd(.6,1);
+  return{sx:CX+Math.cos(a)*r,sy:CY+Math.sin(a)*r,tx,ty,size,img,delay,gold,
+    dur:rnd(2.2,3.4),ph:rnd(0,7),sp:rnd(5,10),rot:rnd(-.5,.5),bend:rnd(-120,120)};
+}
+
+function textTargets(){
+  const o=document.createElement('canvas');o.width=W;o.height=H;
+  const g=o.getContext('2d',{willReadFrequently:true});
+  g.textAlign='center';g.textBaseline='middle';g.fillStyle='#000';
+  const line=(txt,dy,h,w,style)=>{
+    let px=h*S;g.font=`${style} ${px}px Georgia,serif`;
+    const m=g.measureText(txt).width;if(m>w*S){px*=w*S/m;g.font=`${style} ${px}px Georgia,serif`;}
+    g.fillText(txt,CX,CY-dy*S);
+  };
+  line('HAPPY',3.9,4.2,17,'bold');
+  line('NEW YEAR',-.2,4.2,20,'bold');
+  line(NAME,-5,5.4,15,'italic bold');
+  const d=g.getImageData(0,0,W,H).data,step=Math.max(3,Math.round(S*.36)),pts=[];
+  for(let y=0;y<H;y+=step)for(let x=(y/step%2)*step/2|0;x<W;x+=step)
+    if(d[(y*W+x)*4+3]>140)pts.push([x,y]);
+  g.globalCompositeOperation='source-in';g.fillStyle='#ffc533';g.fillRect(0,0,W,H);
+  return{pts,step,layer:o};
+}
+
+function build(){
+  const dpr=Math.min(devicePixelRatio||1,2);
+  W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  S=Math.min(W/35,(H-150)/34);CX=W/2;CY=(H-130)/2+10-2.5*S;
+  flies=[];
+  /* රතු හදවත (මැද හිස්ව) */
+  for(let y=-17;y<=12.5;y+=.95)for(let x=-16;x<=16;x+=.95){
+    const px=x+rnd(-.35,.35),py=y+rnd(-.35,.35);
+    if(!inHeart(px,py))continue;
+    if((px/11.6)**2+((py+.6)/7.6)**2<1)continue;
+    flies.push(fly(CX+px*S,CY-py*S,S*rnd(1.3,2.1),pick(reds),rnd(0,1.8),false));
+  }
+  /* වටේ විසිරුණු සමනල්ලු */
+  for(let i=0;i<70;i++){
+    const[x,y]=pick(outline),k=rnd(1.06,1.28);
+    flies.push(fly(CX+x*k*S,CY-y*k*S,S*rnd(.5,1.1),pick(reds),rnd(.5,2.5),false));
+  }
+  /* රත්තරන් අකුරු */
+  const{pts,step,layer}=textTargets();textLayer=layer;
+  for(const[x,y]of pts)flies.push(fly(x,y,step*1.75,pick(golds),4+(x-CX+W/2)/W*1.6+rnd(0,.4),true));
+  stars=Array.from({length:90},()=>({x:rnd(0,W),y:rnd(0,H),r:rnd(.4,1.6),p:rnd(0,7)}));
+}
+
+function burst(x,y,n=50){
+  const hue=pick([45,350,20,320]);
+  for(let i=0;i<n;i++){const a=i/n*Math.PI*2,v=rnd(60,180);
+    sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,hue});}
+}
+
+function drawFly(f,x,y,flap,rot){
+  ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(flap,1);
+  ctx.drawImage(f.img,-f.size/2,-f.size/2,f.size,f.size);ctx.restore();
+}
+
+let last=0,nextFw=8;
+function frame(now){
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  const t=t0===null?-1:(now-t0)/1000,T=now/1000;
+  ctx.clearRect(0,0,W,H);
+  for(const s of stars){ctx.globalAlpha=.25+.35*Math.sin(T*2+s.p)**2;ctx.fillStyle='#ffe7b5';
+    ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill();}
+  ctx.globalAlpha=1;
+  if(t>=0){
+    const glow=Math.max(0,Math.min(1,(t-3)/3));
+    const g=ctx.createRadialGradient(CX,CY,0,CX,CY,13*S);
+    g.addColorStop(0,`rgba(255,190,90,${.22*glow})`);g.addColorStop(1,'rgba(255,190,90,0)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    const beat=t>8?1+.018*Math.max(0,Math.sin(T*5))**6:1;
+    let under=true;
+    for(const f of flies){
+      if(f.gold&&under){under=false;ctx.globalAlpha=.6*Math.max(0,Math.min(1,(t-5.5)/2));ctx.drawImage(textLayer,0,0,W,H);ctx.globalAlpha=1;}
+      let p=Math.max(0,Math.min(1,(t-f.delay)/f.dur));if(!p)continue;
+      const e=1-(1-p)**3,k=f.gold?1:beat;
+      const tx=CX+(f.tx-CX)*k,ty=CY+(f.ty-CY)*k;
+      const wob=Math.sin(p*Math.PI)*f.bend,h=f.gold?.5:1.5;
+      const x=f.sx+(tx-f.sx)*e+wob+(p===1?Math.sin(T*2+f.ph)*h:0);
+      const y=f.sy+(ty-f.sy)*e-wob*.5+(p===1?Math.cos(T*2.3+f.ph)*h:0);
+      const low=p<1?.15:f.gold?.85:.6;
+      const flap=low+(1-low)*Math.abs(Math.sin(T*f.sp+f.ph));
+      drawFly(f,x,y,flap,f.gold&&p===1?f.rot*.3:f.rot);
+    }
+    if(t>nextFw){nextFw=t+rnd(.8,1.6);burst(rnd(W*.1,W*.9),rnd(H*.06,H*.3));}
+  }
+  for(const s of sparks){
+    s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=70*dt;s.vx*=.98;s.life-=dt*.7;
+    ctx.globalAlpha=Math.max(0,s.life);ctx.fillStyle=`hsl(${s.hue} 100% 68%)`;
+    ctx.beginPath();ctx.arc(s.x,s.y,2,0,7);ctx.fill();
+  }
+  ctx.globalAlpha=1;sparks=sparks.filter(s=>s.life>0);
+  requestAnimationFrame(frame);
+}
+
+function type(){
+  const el=document.getElementById('typed'),chars=Array.from(new Intl.Segmenter('si').segment(MESSAGE),s=>s.segment);
+  let i=0;el.textContent='';
+  msgTimer=setInterval(()=>{el.textContent+=chars[i++];
+    if(i>=chars.length){clearInterval(msgTimer);document.getElementById('again').classList.add('show');}},70);
+}
+let waitMsg;
+function start(){
+  document.getElementById('count').style.visibility='visible';
+  clearInterval(msgTimer);clearTimeout(waitMsg);
+  document.getElementById('typed').textContent='';
+  document.getElementById('again').classList.remove('show');
+  build();sparks=[];nextFw=8;t0=performance.now();
+  waitMsg=setTimeout(type,7500);
+}
+document.getElementById('open').onclick=()=>{document.getElementById('cover').classList.add('hide');start();};
+document.getElementById('again').onclick=start;
+cv.addEventListener('pointerdown',e=>{if(t0!==null)burst(e.clientX,e.clientY,36);});
+
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{
+  if(Math.abs(innerWidth-W)>20||Math.abs(innerHeight-H)>120){build();if(t0!==null)t0=performance.now()-9000;}},250);});
+
+const target=new Date(2027,0,1);
+function count(){
+  let s=Math.floor((target-Date.now())/1000);
+  const el=document.getElementById('count');
+  if(s<=0){el.textContent='✨ 2027 ආවා! ✨';return;}
+  const d=s/86400|0,h=s%86400/3600|0,m=s%3600/60|0;
+  el.textContent=`2027 ට තව: දවස් ${d} · පැය ${h} · මිනිත්තු ${m} · තත්පර ${s%60}`;
+}
+setInterval(count,1000);count();
+build();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
